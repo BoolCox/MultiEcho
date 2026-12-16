@@ -32,6 +32,7 @@ internal sealed partial class LauncherHostedService(
             }
 
             LinkConfigs(napcatDirs, log);
+            PatchNapCats(napcatDirs);
             log.Write("app", "启动中...");
             nonebot.Start(nonebotDir);
 
@@ -95,6 +96,21 @@ internal sealed partial class LauncherHostedService(
         }
     }
 
+    private static void PatchNapCats(string[] dirs)
+    {
+        foreach (var dir in dirs)
+        {
+            var file = Path.Combine(dir, "napcat.mjs");
+            var content = File.ReadAllText(file);
+            var patched = AppMetricsLoopRegex().Replace(content, """$0${m}.serviceName !== "node.mojom.NodeService" || """);
+            if (patched != content)
+                File.WriteAllText(file, patched);
+        }
+    }
+
     [GeneratedRegex("^napcat\\d+$", RegexOptions.IgnoreCase | RegexOptions.Compiled, "zh-CN")]
     private static partial Regex FolderRegex();
+
+    [GeneratedRegex(@"for\s*\(const (?<m>\w+) of \w+\)\s*\{\s*const (?<p>\w+)\s*=\s*\k<m>\.pid;\s*if\s*\(!\((?=\k<p>\s*===)")]
+    private static partial Regex AppMetricsLoopRegex();
 }
