@@ -1,7 +1,7 @@
 from arclet.alconna import Alconna, Args, CommandMeta, MultiVar, Arg
 from nonebot import on_command, on_message
 from nonebot.rule import to_me
-from nonebot_plugin_alconna import on_alconna
+from nonebot_plugin_alconna import At, on_alconna
 
 from .handler.permission import (
     ADMIN_OR_SUPER_ADMIN_OR_SELF,
@@ -157,6 +157,20 @@ set_min_price = on_alconna(
 
 del_goods_all = on_alconna(
     Alconna("清空商品"),
+    skip_for_unmatch=False,
+    response_self=True,
+    permission=SUPER_ADMIN,
+    priority=5,
+    block=True
+)
+
+sync_goods_all = on_alconna(
+    Alconna(
+        "同步商品",
+        Arg("source", At),
+        meta=CommandMeta(compact=True),
+    ),
+    rule=to_me(),
     skip_for_unmatch=False,
     response_self=True,
     permission=SUPER_ADMIN,

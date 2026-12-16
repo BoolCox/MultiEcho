@@ -1,10 +1,12 @@
 from nonebot import get_bots
-from nonebot.adapters.onebot.v11 import GroupMessageEvent, Bot
+from nonebot.adapters.onebot.v11 import Bot, GroupMessageEvent
+from nonebot_plugin_alconna import At, Match
 from nonebot_plugin_orm import async_scoped_session
-from sqlalchemy import select, delete
+from sqlalchemy import delete, select
+from sqlalchemy.exc import SQLAlchemyError
 
 from .cache import invalidate_all_goods_cache
-from ..command import view_status, view_whitelist_group, del_goods_all
+from ..command import view_status, view_whitelist_group, del_goods_all, sync_goods_all
 from ..model.goods import Goods
 from ..model.group import Group
 from ..model.total_switch import TotalSwitch
@@ -63,3 +65,52 @@ async def handler_del_goods_all(bot: Bot, session: async_scoped_session):
     await session.commit()
     invalidate_all_goods_cache(str(bot.self_id))
     await del_goods_all.finish(f"已成功删除 {bot.self_id} 下的所有商品记录")
+
+
+@sync_goods_all.handle()
+async def handler_sync_goods_all(
+        bot: Bot,
+        session: async_scoped_session,
+        source: Match[At],
+):
+    if not source.available:
+        await sync_goods_all.finish("格式错误，请使用：同步商品@源账号@目标账号")
+        return
+
+    source_bot_id = str(source.result.target)
+    target_bot_id = str(bot.self_id)
+    if source_bot_id == target_bot_id:
+        await sync_goods_all.finish("源账号与目标账号相同，无需同步")
+        return
+
+    try:
+        result = await session.execute(
+            select(Goods).where(Goods.bot_qq == source_bot_id)
+        )
+        source_goods = result.scalars().all()
+        if not source_goods:
+            await sync_goods_all.finish(f"源账号 {source_bot_id} 下暂无任何商品记录，无法同步")
+            return
+
+        await session.execute(delete(Goods).where(Goods.bot_qq == target_bot_id))
+        session.add_all(
+            [
+                Goods(
+                    bot_qq=target_bot_id,
+                    code=g.code,
+                    max_price=g.max_price,
+                    min_price=g.min_price,
+                    goods_type=g.goods_type,
+                )
+                for g in source_goods
+            ]
+        )
+        await session.commit()
+        invalidate_all_goods_cache(target_bot_id)
+
+        await sync_goods_all.finish(
+            f"已成功将 {source_bot_id} 的商品记录覆盖同步至 {target_bot_id}（共 {len(source_goods)} 项）"
+        )
+    except SQLAlchemyError:
+        await session.rollback()
+        await sync_goods_all.finish("数据库错误，同步商品失败")
