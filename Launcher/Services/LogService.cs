@@ -4,6 +4,7 @@ namespace Launcher.Services;
 
 public sealed class LogService
 {
+    private const int MaxLines = 2000;
     private readonly ConcurrentQueue<LogLine> _lines = new();
     public event Action<LogLine>? LineReceived;
 
@@ -14,6 +15,9 @@ public sealed class LogService
 
         var line = new LogLine(DateTimeOffset.Now, source, message);
         _lines.Enqueue(line);
+        while (_lines.Count > MaxLines)
+            _lines.TryDequeue(out _);
+
         LineReceived?.Invoke(line);
     }
 
